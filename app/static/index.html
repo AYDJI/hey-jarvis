@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hey Jarvis Listener</title>
+  <style>
+    :root {
+      --bg: #f6f7f5; --surface: #ffffff; --ink: #1c1f1a; --muted: #5f665c;
+      --line: #d9ddd6; --accent: #2f6b4f; --danger: #a33b2f;
+      --radius: 10px; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+      --sans: "Iowan Old Style", "Palatino", "Georgia", serif;
+      --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--ui); color: var(--ink); background: linear-gradient(180deg, #eef2ee 0%, var(--bg) 100%); min-height: 100vh; }
+    .wrap { max-width: 900px; margin: 0 auto; padding: 32px 20px 48px; }
+    header { margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+    .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+    h1 { font-family: var(--sans); font-size: 34px; font-weight: 600; margin: 0 0 8px; letter-spacing: -0.01em; }
+    .lede { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; max-width: 700px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+    .card.full { grid-column: 1 / -1; }
+    .card h2 { font-size: 13px; font-weight: 600; margin: 0 0 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: #3a3f38; }
+    select, input[type="number"] { width: 100%; padding: 10px 12px; font-size: 14px; font-family: var(--ui); border: 1px solid #cfd5cc; border-radius: 6px; background: #fff; color: var(--ink); }
+    select:focus, input:focus { outline: 2px solid #c9dccf; border-color: var(--accent); }
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    button { font-family: var(--ui); font-size: 14px; font-weight: 550; padding: 10px 16px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }
+    button:disabled { opacity: 0.55; cursor: default; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #275a42; }
+    .btn-secondary { background: #fff; color: var(--ink); border: 1px solid #cfd5cc; }
+    .btn-danger { background: #fff; color: var(--danger); border: 1px solid #e3c9c6; }
+    .status { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #b8beb5; flex-shrink: 0; }
+    .dot.on { background: #3a8a5e; box-shadow: 0 0 0 3px rgba(58,138,94,0.12); }
+    .dot.error { background: #c04a3a; }
+    .dot.wake { background: #2f6b4f; box-shadow: 0 0 0 4px rgba(47,107,79,0.18); }
+    .log { font-family: var(--mono); font-size: 12px; line-height: 1.7; color: #3d423b; background: #fafaf8; border: 1px solid #e6e8e3; border-radius: 6px; padding: 12px; height: 200px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+    .log .wake-line { color: #1f5a3a; font-weight: 600; }
+    .log .err-line { color: #a33b2f; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+    .inline-note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+    .pill { display: inline-block; font-size: 12px; padding: 3px 8px; border-radius: 4px; background: #f0f2ee; color: var(--muted); border: 1px solid #e3e6e0; }
+    input[type="file"] { font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="loginView" style="max-width:480px;padding-top:64px;display:none;">
+    <div class="card">
+      <p class="eyebrow">Protected</p>
+      <h1 style="font-size:28px;margin-bottom:8px;">Hey Jarvis Listener</h1>
+      <p class="lede" id="authDesc" style="margin-bottom:18px;">Enter the password to continue.</p>
+      <div class="field">
+        <label for="passwordInput" id="passwordLabel">Password</label>
+        <input id="passwordInput" type="password" autocomplete="current-password" style="width:100%;padding:10px 12px;font-size:14px;border:1px solid #cfd5cc;border-radius:6px;" />
+      </div>
+      <div class="field" id="confirmWrap" style="display:none;">
+        <label for="passwordConfirm">Confirm password</label>
+        <input id="passwordConfirm" type="password" autocomplete="new-password" style="width:100%;padding:10px 12px;font-size:14px;border:1px solid #cfd5cc;border-radius:6px;" />
+      </div>
+      <div class="row">
+        <button id="authBtn" class="btn-primary">Sign in</button>
+      </div>
+      <p id="authError" class="hint" style="color:#a33b2f;margin-top:10px;"></p>
+    </div>
+  </div>
+
+  <div class="wrap" id="appView" style="display:none;">
+    <header style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;">
+      <div>
+        <p class="eyebrow">Server-side voice trigger</p>
+        <h1>Hey Jarvis Listener</h1>
+        <p class="lede">Listens on the server's microphone, detects your wake phrase, and plays your reply audio through the server speaker. Configure devices below and keep the listener running.</p>
+      </div>
+      <div style="padding-top:8px;">
+        <button id="logoutBtn" class="btn-secondary">Sign out</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Listener</h2>
+        <div class="field">
+          <label for="captureSelect">Capture device (microphone)</label>
+          <select id="captureSelect"></select>
+          <p class="hint">ALSA capture devices detected on the server. Use "Refresh devices" after plugging in a mic.</p>
+        </div>
+        <div class="field">
+          <label for="playbackSelect">Playback device (speaker)</label>
+          <select id="playbackSelect"></select>
+        </div>
+        <div class="row" style="margin-top:16px;">
+          <button id="startBtn" class="btn-primary">Start listening</button>
+          <button id="stopBtn" class="btn-secondary">Stop</button>
+          <button id="refreshDevBtn" class="btn-secondary">Refresh devices</button>
+        </div>
+        <p class="inline-note">
+          <span class="status"><span id="statusDot" class="dot"></span><span id="statusText">Unknown</span></span>
+        </p>
+        <p id="statusDetail" class="hint"></p>
+      </div>
+
+      <div class="card">
+        <h2>Wake phrase</h2>
+        <div class="field">
+          <label for="modelSelect">Wake word model</label>
+          <select id="modelSelect"></select>
+        </div>
+        <div class="field">
+          <label for="threshold">Detection threshold <span id="thresholdVal" class="pill">0.50</span></label>
+          <input id="threshold" type="range" min="0.05" max="0.95" step="0.01" value="0.50" style="width:100%;" />
+          <p class="hint">Lower is more sensitive (more false triggers). Higher is stricter.</p>
+        </div>
+        <div class="field">
+          <label for="cooldown">Cooldown (seconds)</label>
+          <input id="cooldown" type="number" min="0" max="30" step="0.5" value="2" />
+        </div>
+        <div class="row">
+          <button id="saveConfigBtn" class="btn-secondary">Save settings</button>
+          <span id="saveStatus" class="hint"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Reply audio &amp; volume</h2>
+        <p class="hint" style="margin-top:0;margin-bottom:12px;">Upload an MP3 (or any ffmpeg-playable audio). It plays on the server speaker when the wake phrase is detected.</p>
+        <div class="field">
+          <input id="replyFile" type="file" accept="audio/*" />
+        </div>
+        <div class="row" style="margin-bottom:14px;">
+          <button id="uploadBtn" class="btn-secondary">Upload</button>
+          <button id="testPlayBtn" class="btn-secondary">Test play on server</button>
+          <button id="stopPlaybackBtn" class="btn-secondary">Stop playback</button>
+          <button id="deleteBtn" class="btn-danger">Remove</button>
+        </div>
+        <p id="replyStatus" class="inline-note" style="margin-top:0;margin-bottom:14px;">No reply audio uploaded yet.</p>
+        <div class="field" style="margin-bottom:0;">
+          <label for="volume">Speaker volume <span id="volumeVal" class="pill">--</span></label>
+          <input id="volume" type="range" min="0" max="100" step="1" value="100" style="width:100%;" />
+          <div class="row" style="margin-top:8px;">
+            <button id="saveVolumeBtn" class="btn-secondary">Set volume</button>
+            <button id="muteBtn" class="btn-secondary">Mute/Unmute</button>
+            <span id="volumeStatus" class="hint"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Activity</h2>
+        <div id="log" class="log">Ready.
+</div>
+        <div class="row" style="margin-top:10px;">
+          <button id="clearLogBtn" class="btn-secondary">Clear log</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const loginView = document.getElementById('loginView');
+    const appView = document.getElementById('appView');
+    const passwordInput = document.getElementById('passwordInput');
+    const passwordConfirm = document.getElementById('passwordConfirm');
+    const confirmWrap = document.getElementById('confirmWrap');
+    const authBtn = document.getElementById('authBtn');
+    const authError = document.getElementById('authError');
+    const authDesc = document.getElementById('authDesc');
+    const logoutBtn = document.getElementById('logoutBtn');
+    let setupMode = false;
+
+    const captureSelect = document.getElementById('captureSelect');
+    const playbackSelect = document.getElementById('playbackSelect');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const refreshDevBtn = document.getElementById('refreshDevBtn');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const statusDetail = document.getElementById('statusDetail');
+    const modelSelect = document.getElementById('modelSelect');
+    const threshold = document.getElementById('threshold');
+    const thresholdVal = document.getElementById('thresholdVal');
+    const cooldown = document.getElementById('cooldown');
+    const saveConfigBtn = document.getElementById('saveConfigBtn');
+    const saveStatus = document.getElementById('saveStatus');
+    const replyFile = document.getElementById('replyFile');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const testPlayBtn = document.getElementById('testPlayBtn');
+    const stopPlaybackBtn = document.getElementById('stopPlaybackBtn');
+    const deleteBtn = document.getElementById('deleteBtn');
+    const replyStatus = document.getElementById('replyStatus');
+    const logEl = document.getElementById('log');
+    const clearLogBtn = document.getElementById('clearLogBtn');
+    const volume = document.getElementById('volume');
+    const volumeVal = document.getElementById('volumeVal');
+    const saveVolumeBtn = document.getElementById('saveVolumeBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const volumeStatus = document.getElementById('volumeStatus');
+    let isMuted = false;
+
+    let ws = null;
+
+    function log(msg, cls) {
+      const time = new Date().toLocaleTimeString();
+      const line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = `[${time}] ${msg}`;
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setStatus(text, mode, detail) {
+      statusText.textContent = text;
+      statusDot.className = 'dot ' + (mode || '');
+      statusDetail.textContent = detail || '';
+    }
+
+    function wsUrl() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${proto}//${location.host}/ws/events`;
+    }
+
+    async function loadDevices() {
+      try {
+        const res = await fetch('/api/audio-devices');
+        const data = await res.json();
+        const capVal = captureSelect.value;
+        const playVal = playbackSelect.value;
+        captureSelect.innerHTML = '';
+        for (const d of (data.capture || [])) {
+          const opt = document.createElement('option');
+          opt.value = d.id; opt.textContent = d.label || d.id;
+          captureSelect.appendChild(opt);
+        }
+        playbackSelect.innerHTML = '';
+        for (const d of (data.playback || [])) {
+          const opt = document.createElement('option');
+          opt.value = d.id; opt.textContent = d.label || d.id;
+          playbackSelect.appendChild(opt);
+        }
+        if (capVal) captureSelect.value = capVal;
+        if (playVal) playbackSelect.value = playVal;
+      } catch (e) {
+        log('Failed to load audio devices: ' + e.message, 'err-line');
+      }
+    }
+
+    async function loadConfig() {
+      try {
+        const res = await fetch('/api/config');
+        const cfg = await res.json();
+        modelSelect.innerHTML = '';
+        for (const m of (cfg.available_models || [])) {
+          const opt = document.createElement('option');
+          opt.value = m; opt.textContent = m; modelSelect.appendChild(opt);
+        }
+        if (cfg.wake_model) {
+          const match = Array.from(modelSelect.options).find(o => o.value === cfg.wake_model || o.value.startsWith(cfg.wake_model));
+          if (match) match.selected = true;
+        }
+        if (cfg.threshold != null) { threshold.value = cfg.threshold; thresholdVal.textContent = Number(cfg.threshold).toFixed(2); }
+        if (cfg.cooldown_seconds != null) cooldown.value = cfg.cooldown_seconds;
+        if (cfg.capture_device) captureSelect.value = cfg.capture_device;
+        if (cfg.playback_device) playbackSelect.value = cfg.playback_device;
+        replyStatus.textContent = cfg.has_reply ? 'Reply audio is set.' : 'No reply audio uploaded yet.';
+      } catch (e) {
+        log('Failed to load config: ' + e.message, 'err-line');
+      }
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch('/api/listener/status');
+        const s = await res.json();
+        applyStatus(s);
+      } catch (e) {
+        setStatus('Status unavailable', 'error', e.message);
+      }
+    }
+
+    function applyStatus(s) {
+      if (s.running) {
+        setStatus('Listening', 'on', `Device: ${s.device || ''}`);
+      } else {
+        setStatus('Stopped', '', s.last_error ? `Last error: ${s.last_error}` : '');
+      }
+    }
+
+    async function saveConfig() {
+      saveStatus.textContent = 'Saving...';
+      try {
+        const payload = {
+          wake_model: modelSelect.value,
+          threshold: parseFloat(threshold.value),
+          cooldown_seconds: parseFloat(cooldown.value),
+          capture_device: captureSelect.value,
+          playback_device: playbackSelect.value,
+        };
+        const res = await fetch('/api/config', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (!res.ok || data.ok === false) throw new Error(data.error || 'Save failed');
+        saveStatus.textContent = data.restarted_listener ? 'Saved (listener restarted).' : 'Saved.';
+        log('Settings saved.' + (data.restarted_listener ? ' Listener restarted.' : ''));
+        setTimeout(() => { saveStatus.textContent = ''; }, 2500);
+      } catch (e) {
+        saveStatus.textContent = 'Error: ' + e.message;
+        log('Save failed: ' + e.message, 'err-line');
+      }
+    }
+
+    async function startListener() {
+      startBtn.disabled = true;
+      try {
+        // save device selection first
+        await saveConfig();
+        const res = await fetch('/api/listener/start', { method: 'POST' });
+        const data = await res.json();
+        log(data.message || (data.ok ? 'Started' : 'Start failed'), data.ok ? '' : 'err-line');
+        await loadStatus();
+      } catch (e) {
+        log('Start failed: ' + e.message, 'err-line');
+      } finally {
+        startBtn.disabled = false;
+      }
+    }
+
+    async function stopListener() {
+      stopBtn.disabled = true;
+      try {
+        const res = await fetch('/api/listener/stop', { method: 'POST' });
+        const data = await res.json();
+        log(data.message || (data.ok ? 'Stopped' : 'Stop failed'));
+        await loadStatus();
+      } catch (e) {
+        log('Stop failed: ' + e.message, 'err-line');
+      } finally {
+        stopBtn.disabled = false;
+      }
+    }
+
+    async function uploadReply() {
+      const file = replyFile.files[0];
+      if (!file) { log('Choose an audio file first.', 'err-line'); return; }
+      uploadBtn.disabled = true;
+      try {
+        const fd = new FormData();
+        fd.append('file', file, file.name);
+        const res = await fetch('/api/reply', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok || data.ok === false) throw new Error(data.error || 'Upload failed');
+        replyStatus.textContent = `Reply audio set (${(data.size / 1024).toFixed(1)} KB).`;
+        log('Reply audio uploaded: ' + file.name);
+      } catch (e) {
+        log('Upload failed: ' + e.message, 'err-line');
+      } finally {
+        uploadBtn.disabled = false;
+      }
+    }
+
+    async function testPlay() {
+      try {
+        const res = await fetch('/api/reply/test', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.ok === false) throw new Error(data.error || 'Test play failed');
+        log('Test play requested (plays on server speaker).');
+      } catch (e) {
+        log('Test play failed: ' + e.message, 'err-line');
+      }
+    }
+
+    async function stopPlayback() {
+      try {
+        const res = await fetch('/api/reply/stop', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.ok === false) throw new Error(data.error || 'Stop failed');
+        log(data.stopped ? 'Reply audio stopped.' : 'No reply audio is currently playing.');
+      } catch (e) {
+        log('Stop failed: ' + e.message, 'err-line');
+      }
+    }
+
+    async function deleteReply() {
+      try {
+        await fetch('/api/reply', { method: 'DELETE' });
+        replyStatus.textContent = 'No reply audio uploaded yet.';
+        log('Reply audio removed.');
+      } catch (e) {
+        log('Delete failed: ' + e.message, 'err-line');
+      }
+    }
+
+    async function loadVolume() {
+      try {
+        const res = await fetch('/api/volume');
+        const data = await res.json();
+        if (data.ok) {
+          volume.value = data.volume;
+          volumeVal.textContent = data.volume + '%' + (data.muted ? ' (muted)' : '');
+          isMuted = !!data.muted;
+        } else {
+          volumeVal.textContent = 'n/a';
+        }
+      } catch (e) {
+        volumeVal.textContent = 'n/a';
+      }
+    }
+
+    async function setVolume(mute) {
+      volumeStatus.textContent = 'Setting...';
+      try {
+        const payload = { volume: parseInt(volume.value, 10) };
+        if (typeof mute === 'boolean') payload.mute = mute;
+        const res = await fetch('/api/volume', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (!res.ok || data.ok === false) throw new Error(data.error || 'Failed');
+        volume.value = data.volume;
+        isMuted = !!data.muted;
+        volumeVal.textContent = data.volume + '%' + (data.muted ? ' (muted)' : '');
+        volumeStatus.textContent = 'Set.';
+        log('Volume set to ' + data.volume + '%' + (data.muted ? ' (muted)' : ''));
+        setTimeout(() => { volumeStatus.textContent = ''; }, 1500);
+      } catch (e) {
+        volumeStatus.textContent = 'Error';
+        log('Volume change failed: ' + e.message, 'err-line');
+      }
+    }
+
+    function connectWs() {
+      try {
+        ws = new WebSocket(wsUrl());
+        ws.onopen = () => log('Event stream connected.');
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.event === 'wake') {
+              log(`WAKE DETECTED (${msg.model}, score=${Number(msg.score).toFixed(3)})`, 'wake-line');
+              setStatus('Wake word detected', 'wake', `Model: ${msg.model}, score: ${Number(msg.score).toFixed(3)}`);
+              setTimeout(loadStatus, 1500);
+            } else if (msg.event === 'listening') {
+              setStatus('Listening', 'on', `Device: ${msg.device || ''}`);
+              log('Listener started on ' + (msg.device || 'default'));
+            } else if (msg.event === 'stopped') {
+              setStatus('Stopped', '', '');
+              log('Listener stopped.');
+            } else if (msg.event === 'error') {
+              log('Error: ' + msg.message, 'err-line');
+              // don't flip status away from listening for non-fatal play errors
+            } else if (msg.event === 'status') {
+              if (msg.status) applyStatus(msg.status);
+            } else if (msg.event === 'reply_played') {
+              log('Reply audio played on server.');
+            } else if (msg.event === 'reply_stopped') {
+              log('Reply audio stopped.');
+            }
+          } catch {}
+        };
+        ws.onclose = () => {
+          log('Event stream disconnected. Reconnecting...', 'err-line');
+          setTimeout(connectWs, 2000);
+        };
+      } catch (e) {
+        setTimeout(connectWs, 2000);
+      }
+    }
+
+    startBtn.addEventListener('click', startListener);
+    stopBtn.addEventListener('click', stopListener);
+    refreshDevBtn.addEventListener('click', async () => { await loadDevices(); await loadConfig(); log('Devices refreshed.'); });
+    saveConfigBtn.addEventListener('click', saveConfig);
+    uploadBtn.addEventListener('click', uploadReply);
+    testPlayBtn.addEventListener('click', testPlay);
+    stopPlaybackBtn.addEventListener('click', stopPlayback);
+    deleteBtn.addEventListener('click', deleteReply);
+    clearLogBtn.addEventListener('click', () => { logEl.textContent = ''; });
+    threshold.addEventListener('input', () => { thresholdVal.textContent = Number(threshold.value).toFixed(2); });
+    volume.addEventListener('input', () => { volumeVal.textContent = volume.value + '%'; });
+    saveVolumeBtn.addEventListener('click', () => setVolume(false));
+    muteBtn.addEventListener('click', () => setVolume(!isMuted));
+
+    async function showApp() {
+      loginView.style.display = 'none';
+      appView.style.display = 'block';
+      await loadDevices();
+      await loadConfig();
+      await loadStatus();
+      await loadVolume();
+      connectWs();
+    }
+
+    function showLogin(setupRequired) {
+      setupMode = !!setupRequired;
+      appView.style.display = 'none';
+      loginView.style.display = 'block';
+      confirmWrap.style.display = setupMode ? 'block' : 'none';
+      authBtn.textContent = setupMode ? 'Set password' : 'Sign in';
+      authDesc.textContent = setupMode
+        ? 'Set a long password to protect this listener. Minimum 12 characters.'
+        : 'Enter the password to continue.';
+      authError.textContent = '';
+      passwordInput.value = '';
+      passwordConfirm.value = '';
+      passwordInput.focus();
+    }
+
+    async function handleAuth() {
+      authError.textContent = '';
+      const pw = passwordInput.value || '';
+      if (setupMode) {
+        if (pw.length < 12) { authError.textContent = 'Password must be at least 12 characters.'; return; }
+        if (pw !== passwordConfirm.value) { authError.textContent = 'Passwords do not match.'; return; }
+      } else {
+        if (!pw) { authError.textContent = 'Password required.'; return; }
+      }
+      authBtn.disabled = true;
+      try {
+        const url = setupMode ? '/api/auth/setup' : '/api/auth/login';
+        const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({password: pw}) });
+        const data = await res.json();
+        if (!res.ok || data.ok === false) throw new Error(data.error || 'Authentication failed');
+        await showApp();
+      } catch (e) {
+        authError.textContent = e.message;
+      } finally {
+        authBtn.disabled = false;
+      }
+    }
+
+    async function logout() {
+      try { await fetch('/api/auth/logout', {method:'POST'}); } catch {}
+      if (ws) { try { ws.close(); } catch {} ws = null; }
+      showLogin(false);
+    }
+
+    authBtn.addEventListener('click', handleAuth);
+    passwordInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleAuth(); });
+    passwordConfirm.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleAuth(); });
+    logoutBtn.addEventListener('click', logout);
+
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/status');
+        const data = await res.json();
+        if (data.authenticated) {
+          await showApp();
+        } else {
+          showLogin(data.setup_required);
+        }
+      } catch (e) {
+        showLogin(false);
+        authError.textContent = 'Could not reach server.';
+      }
+    })();
+  </script>
+</body>
+</html>
